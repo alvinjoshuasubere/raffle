@@ -224,11 +224,8 @@ let currentWinner = null;
 let slotSpinning = false;
 
 /* ===== SLOT MACHINE ===== */
-const MAX_STRIP_CELLS = 96;
-const SPIN_DURATION = Math.max(500, <?php echo $slot_spin_seconds * 1000; ?> * 0.55); // faster wheel spin while keeping timing control
-const FAST_PHASE = 0.82;        // reach top speed quickly, then snap to the stop
-const BOUNCE_MS = 240;          // mechanical kick-back after hitting the stop
-const OVERSHOOT_PX = 22;        // how far past the stop it kicks before settling
+const MAX_STRIP_CELLS = 24;
+const SPIN_DURATION = Math.max(500, <?php echo $slot_spin_seconds * 1000; ?>);
 const MODAL_DELAY_MS = <?php echo $slot_delay_seconds * 1000; ?>; // admin-configurable delay before modal
 
 function el(id){ return document.getElementById(id); }
@@ -262,7 +259,7 @@ function buildReel(winner) {
     }
 
     const digitCount = Math.max(maxTicketDigits(), winner ? ticketDigits(winner).length : 1);
-    const cellCount = MAX_STRIP_CELLS - (MAX_STRIP_CELLS % 10);
+    const cellCount = MAX_STRIP_CELLS;
     const landIndex = cellCount - 2;
     const columns = document.createDocumentFragment();
     const winnerDigits = winner ? ticketDigits(winner).padStart(digitCount, '0') : '';
@@ -293,6 +290,8 @@ function buildReel(winner) {
         }
 
         reel.appendChild(cells);
+        // Duplicate the first cell at the loop seam for continuous rolling.
+        reel.children[12].textContent = reel.children[0].textContent;
         column.appendChild(reel);
         columns.appendChild(column);
     }
@@ -356,37 +355,35 @@ function spinSlot() {
     const landIndex = buildReel(winner);
 
     const reels = Array.from(el('slotReels').querySelectorAll('.slot-reel'));
-    const reelTargets = reels.map(reel => ({
-        reel,
-        target: -landIndex * cellHeight(reel)
-    }));
-    const start = performance.now();
-    const REEL_STOP_DELAY = 140;
-
-    function frame(now) {
-        const elapsed = now - start;
-        const lastReelDoneAt = SPIN_DURATION + REEL_STOP_DELAY * (reelTargets.length - 1) + BOUNCE_MS;
-
-        reelTargets.forEach(({ reel, target }, index) => {
-            const reelElapsed = elapsed - REEL_STOP_DELAY * index;
-            const t = Math.max(0, Math.min(reelElapsed / SPIN_DURATION, 1));
-            const eased = t < FAST_PHASE
-                ? (t / FAST_PHASE) * 0.90
-                : 0.90 + (1 - Math.pow(1 - ((t - FAST_PHASE) / (1 - FAST_PHASE)), 2)) * 0.10;
-            const bounceProgress = (reelElapsed - SPIN_DURATION) / BOUNCE_MS;
-            const extra = bounceProgress >= 0 && bounceProgress <= 1
-                ? -OVERSHOOT_PX * Math.exp(-4.5 * bounceProgress) * Math.cos(10 * bounceProgress)
-                : 0;
-
-            reel.style.transform = 'translate3d(0, ' + (target * eased + extra) + 'px, 0)';
-            reel.classList.toggle('fast', reelElapsed >= 0 && reelElapsed < SPIN_DURATION * FAST_PHASE);
-        });
-
-        if (elapsed < lastReelDoneAt) {
-            requestAnimationFrame(frame);
-        } else {
+    const reelTargets = reels.map((reel,index) => {
+        const h = cellHeight(reel);
+        const delay = index * 150;
+        const loopMs = 420 + index * 18;
+        const rollMs = Math.max(180, SPIN_DURATION - 420) + delay;
+        const cycles = Math.max(1, Math.round(rollMs / loopMs));
+        const rollDuration = cycles * loopMs;
+        const roll = reel.animate([
+            {transform:'translate3d(0,0,0)'},
+            {transform:'translate3d(0,-'+(12*h)+'px,0)'}
+        ], {duration:loopMs, iterations:cycles, easing:'linear', fill:'forwards'});
+        return {reel,h,roll,rollDuration,index};
+    });
+    Promise.all(reelTargets.map(async ({reel,h,roll,rollDuration,index}) => {
+        await roll.finished;
+        const target = -landIndex*h;
+        // Continue from the identical loop seam, then brake onto the winner.
+        const stop = reel.animate([
+            {transform:'translate3d(0,-'+(12*h)+'px,0)'},
+            {transform:'translate3d(0,'+(target-8)+'px,0)',offset:.94},
+            {transform:'translate3d(0,'+target+'px,0)'}
+        ], {duration:520+index*35,easing:'cubic-bezier(.12,.65,.25,1)',fill:'forwards'});
+        roll.cancel();
+        await stop.finished;
+        reel.style.transform = 'translate3d(0,'+target+'px,0)';
+        stop.cancel();
+    })).then(() => {
             slotSpinning = false;
-            spinBtnEl.disabled = false;
+            spinBtnEl.disabled = true;
             spinBtnEl.classList.remove('spinning');
             if (lever) lever.classList.remove('pull');
             reelTargets.forEach(({ reel }) => reel.classList.remove('fast'));
@@ -437,9 +434,13 @@ function spinSlot() {
             } else {
                 showWinnerModal(currentWinner);
             }
-        }
-    }
-    requestAnimationFrame(frame);
+    }).catch(() => {
+        slotSpinning = false;
+        spinBtnEl.disabled = false;
+        spinBtnEl.classList.remove('spinning');
+        el('slotLights').classList.remove('lights-on');
+        showToast('Animation interrupted. Please draw again.', 'error');
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -609,6 +610,8 @@ function closeModal(){
     document.getElementById('winnerModal').classList.remove('show');
     if (typeof stopConfetti === 'function') stopConfetti();
     currentWinner = null;
+    el('spin_btn').disabled = false;
+    el('slotLights').classList.remove('lights-on');
 }
 
 document.querySelectorAll('.close, .close-modal').forEach(element => {
@@ -653,3 +656,4 @@ body.wheel-active .wheel-tools {z-index:30;}
 @media(max-width:600px){body.wheel-active #wheelMachine{padding:12px;border-radius:24px;--cell-h:clamp(65px,20vw,120px);}body.wheel-active #wheelMachine .slot-cabinet{padding:5px;border-width:3px;}body.wheel-active #wheelMachine .slot-topper .star{display:none;}}
 @media(max-height:480px) and (orientation:landscape){body.wheel-active #wheelMachine{--cell-h:22vh;padding:10px 24px;}body.wheel-active #wheelMachine .slot-topper{padding:3px;margin-bottom:5px;}body.wheel-active #wheelMachine .arcade-deck{padding:8px 0 12px;}body.wheel-active #wheelMachine .arcade-draw{min-height:42px;} }
 </style>
+<style>body.wheel-active #wheelMachine .slot-reel{will-change:transform;backface-visibility:hidden;transition:none}body.wheel-active #wheelMachine .slot-reel-column{contain:paint;backdrop-filter:none;-webkit-backdrop-filter:none}body.wheel-active #wheelMachine .slot-cell{transition:none}body.wheel-active #wheelMachine .slot-reel.fast{filter:none}</style>

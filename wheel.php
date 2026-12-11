@@ -182,14 +182,12 @@ if (count($slot_participants) === 0) {
             <div class="slot-frame"></div>
           </div>
         </div>
+        <div class="arcade-deck">
+          <button type="button" id="spin_btn" class="arcade-draw" aria-label="Draw a winner">DRAW NOW</button>
+        </div>
+        <div class="slot-countdown" id="slotStatus" aria-live="polite">READY TO SPIN</div>
       </div>
-
-      <button type="button" id="spin_btn" class="slot-lever" aria-label="Pull lever to spin">
-        <span class="lever-pivot"><span class="lever-arm"></span><span class="lever-knob"></span></span>
-        <span class="lever-label">SPIN</span>
-      </button>
     </div>
-    <div class="slot-countdown" id="slotStatus">READY TO SPIN</div>
 
 <!-- Full-page intense countdown overlay -->
 <div class="page-count-overlay" id="slotCountOverlay">
@@ -251,7 +249,7 @@ function ticketDigits(participant) {
 }
 
 function maxTicketDigits() {
-    return SLOT_DATA.reduce((max, participant) => Math.max(max, ticketDigits(participant).length), 1);
+    return SLOT_DATA.reduce((max, participant) => Math.max(max, ticketDigits(participant).length), 5);
 }
 
 /* Build one vertical reel for each character in the ticket number. */
@@ -259,7 +257,7 @@ function buildReel(winner) {
     const reels = el('slotReels');
     if (SLOT_DATA.length === 0) {
         reels.replaceChildren();
-        reels.style.gridTemplateColumns = 'repeat(1, minmax(0, 1fr))';
+        reels.style.gridTemplateColumns = 'repeat(5, minmax(0, 1fr))';
         return -1;
     }
 
@@ -267,11 +265,11 @@ function buildReel(winner) {
     const cellCount = MAX_STRIP_CELLS - (MAX_STRIP_CELLS % 10);
     const landIndex = cellCount - 2;
     const columns = document.createDocumentFragment();
-    const winnerDigits = winner ? ticketDigits(winner).padStart(digitCount, ' ') : '';
+    const winnerDigits = winner ? ticketDigits(winner).padStart(digitCount, '0') : '';
     const symbolsByColumn = Array.from({ length: digitCount }, (_, columnIndex) => {
         const symbols = new Set(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
         SLOT_DATA.forEach(participant => {
-            symbols.add(ticketDigits(participant).padStart(digitCount, ' ')[columnIndex]);
+            symbols.add(ticketDigits(participant).padStart(digitCount, '0')[columnIndex]);
         });
         return Array.from(symbols);
     });
@@ -311,7 +309,7 @@ function cellHeight(reel) {
 
 function resetReels() {
     el('slotReels').querySelectorAll('.slot-reel').forEach(reel => {
-        reel.style.transform = 'translate3d(0, -' + cellHeight(reel) + 'px, 0)';
+        reel.style.transform = 'translate3d(0, 0, 0)';
     });
 }
 
@@ -330,6 +328,8 @@ function setSlotData(list) {
 
 function setSlotStatus(icon, text) {
     const iconEl = el('wheelStatusIcon'), textEl = el('wheelStatusText');
+    const status = el('slotStatus');
+    if (status) status.textContent = text;
     if (iconEl) iconEl.textContent = icon;
     if (textEl) textEl.textContent = text;
 }
@@ -358,7 +358,7 @@ function spinSlot() {
     const reels = Array.from(el('slotReels').querySelectorAll('.slot-reel'));
     const reelTargets = reels.map(reel => ({
         reel,
-        target: -(landIndex - 1) * cellHeight(reel)
+        target: -landIndex * cellHeight(reel)
     }));
     const start = performance.now();
     const REEL_STOP_DELAY = 140;
@@ -619,3 +619,37 @@ document.getElementById('winnerModal').addEventListener('click', function(e) {
     if (e.target === this) closeModal();
 });
 </script>
+
+<style>
+body.wheel-active .slot-hero {padding:clamp(12px,3vh,32px); justify-content:center;}
+body.wheel-active .slot-machine-wrap {width:min(1120px,94vw); display:block;}
+body.wheel-active #wheelMachine {
+ --cell-h:clamp(80px,25vh,210px);
+ width:100%; box-sizing:border-box; padding:clamp(16px,3vh,32px) clamp(16px,4vw,52px);
+ border:5px solid #ffb4d2; border-radius:48px 48px 36px 36px;
+ background:linear-gradient(180deg,#ffd1e4 0%,#ff9fc7 9%,#fa5599 10%,#e92b79 58%,#ff93bd 59%,#ff73aa 83%,#dc246d 84%);
+ box-shadow:0 14px 0 #a41353,0 25px 45px #650a4477,inset 0 5px 8px #fff9;
+ backdrop-filter:none;
+}
+body.wheel-active #wheelMachine::before {inset:9px;border:2px solid #ffb8d4;box-shadow:none;border-radius:36px;}
+body.wheel-active #wheelMachine .slot-topper {background:linear-gradient(#a50d4d,#6e0938);border:2px solid #ffb65b;border-radius:15px;padding:8px;margin:0 0 12px;box-shadow:inset 0 0 12px #ff4587;}
+body.wheel-active #wheelMachine .topper-text {font-size:clamp(18px,3vw,36px);color:#ffe66a;letter-spacing:.13em;}
+body.wheel-active #wheelMachine .slot-cabinet {padding:10px;background:#ad164e;border:5px solid #ff9abd;border-radius:20px;box-shadow:inset 0 5px 15px #65092f;}
+body.wheel-active #wheelMachine .slot-window {height:var(--cell-h);border-radius:10px;background:#730a36;box-shadow:none;}
+body.wheel-active #wheelMachine .slot-reels {gap:clamp(4px,1vw,14px);}
+body.wheel-active #wheelMachine .slot-reel-column {border:0;border-radius:12px;background:#fff;box-shadow:inset 0 0 15px #a42b65;}
+body.wheel-active #wheelMachine .slot-cell {margin:0;border:0;border-radius:0;color:#d81b60;font-size:clamp(30px,8vw,116px);background:linear-gradient(#f9a9c4,#fff7fa 24%,#fff 65%,#f6a4c1);text-shadow:0 2px #fff;box-shadow:none;}
+body.wheel-active #wheelMachine .slot-cell.is-winner {color:#b50950;background:linear-gradient(#ffd3e3,#fff 50%,#ffb9d4);}
+body.wheel-active #wheelMachine .slot-shade {background:linear-gradient(#8e164b44,transparent 22%,transparent 78%,#8e164b44);}
+body.wheel-active #wheelMachine .slot-frame {display:none;}
+body.wheel-active #wheelMachine .arcade-deck {position:relative;padding:clamp(12px,3vh,28px) 0 16px;text-align:center;}
+body.wheel-active #wheelMachine .arcade-draw {position:relative;width:min(480px,78%);min-height:clamp(56px,12vh,104px);border:4px solid #ffbe27;border-radius:24px;background:linear-gradient(#fff9ad,#ffe933 45%,#ffd000 70%,#ff9d00);box-shadow:0 9px 0 #9b1550,0 13px 0 #751039,inset 0 5px 7px #fff9,inset 0 -6px 6px #e98b00;color:#a74408;font-size:clamp(24px,4vw,48px);font-weight:900;cursor:pointer;text-shadow:0 2px #fff7;}
+body.wheel-active #wheelMachine .arcade-draw:hover:not(:disabled){filter:brightness(1.08);}
+body.wheel-active #wheelMachine .arcade-draw:active:not(:disabled){transform:translateY(6px);box-shadow:0 3px 0 #9b1550;}
+body.wheel-active #wheelMachine .arcade-draw:disabled{opacity:.75;cursor:wait;}
+body.wheel-active #wheelMachine .arcade-draw:focus-visible{outline:3px solid white;outline-offset:4px;}
+body.wheel-active #wheelMachine #slotStatus {position:relative;margin:0 auto;padding:8px;border:2px solid #ff9d80;border-radius:12px;background:#8f0b42;color:#ffe878;font-size:clamp(11px,1.5vw,17px);letter-spacing:.12em;}
+body.wheel-active .wheel-tools {z-index:30;}
+@media(max-width:600px){body.wheel-active #wheelMachine{padding:12px;border-radius:24px;--cell-h:clamp(65px,20vw,120px);}body.wheel-active #wheelMachine .slot-cabinet{padding:5px;border-width:3px;}body.wheel-active #wheelMachine .slot-topper .star{display:none;}}
+@media(max-height:480px) and (orientation:landscape){body.wheel-active #wheelMachine{--cell-h:22vh;padding:10px 24px;}body.wheel-active #wheelMachine .slot-topper{padding:3px;margin-bottom:5px;}body.wheel-active #wheelMachine .arcade-deck{padding:8px 0 12px;}body.wheel-active #wheelMachine .arcade-draw{min-height:42px;} }
+</style>

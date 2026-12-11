@@ -41,7 +41,7 @@ $max_number    = $min_number + $total_numbers - 1;
       <div class="slot-cabinet">
         <div class="slot-lights" id="numLights"></div>
         <div class="slot-window">
-          <div class="slot-reel" id="numReel"><!-- cells injected by JS --></div>
+          <div class="slot-reels" id="numReels"><!-- digit reels injected by JS --></div>
           <div class="slot-shade"></div>
           <div class="slot-frame"></div>
         </div>
@@ -143,10 +143,14 @@ $max_number    = $min_number + $total_numbers - 1;
   const FAST_PHASE = 0.82;
   const BOUNCE_MS = 240;
   const OVERSHOOT_PX = 22;
+  const REEL_STOP_DELAY = 140;
 
-  const reel = document.getElementById('numReel');
+  const reelsEl = document.getElementById('numReels');
   const spinBtn = document.getElementById('numSpinBtn');
   let spinning = false;
+
+  // Always show at least 5 digit wheels; allow more if the configured range needs them.
+  const digitCount = Math.max(5, String(MAX).length);
 
   function el(id) { return document.getElementById(id); }
 
@@ -161,38 +165,56 @@ $max_number    = $min_number + $total_numbers - 1;
     }
   }
 
-  // Build an odometer strip: numbers run in order from a random start, so the
-  // same number never comes back around while spinning. The range only wraps if
-  // there are fewer numbers than cells. The winner (when given) is placed on the
-  // landing cell by deriving the start offset, which keeps the strip sequential
-  // and duplicate-free instead of splicing values in.
-  function buildReel(winner) {
-    reel.innerHTML = '';
+  // Build one vertical digit reel per digit of the winning number. Every reel
+  // spins 0-9 and lands on the corresponding digit, so the machine reads as a
+  // real 5-digit slot machine while still honoring the configured range.
+  function buildReels(winner) {
+    reelsEl.replaceChildren();
     if (TOTAL <= 0) return -1;
 
     const jitter = Math.floor(Math.random() * STRIP_JITTER);
-    const stripLen = Math.min(MAX_STRIP_CELLS, Math.max(MIN_STRIP_CELLS, TOTAL)) - jitter;
-    const landIndex = stripLen - 2;
+    const cellCount = Math.min(MAX_STRIP_CELLS, Math.max(MIN_STRIP_CELLS, digitCount * 40)) - jitter;
+    const landIndex = cellCount - 2;
+    const winnerDigits = winner == null ? '' : String(winner).padStart(digitCount, '0');
+    const columns = document.createDocumentFragment();
 
-    const start = winner == null
-      ? Math.floor(Math.random() * TOTAL)
-      : (((winner - MIN - landIndex) % TOTAL) + TOTAL) % TOTAL;
+    for (let col = 0; col < digitCount; col++) {
+      const column = document.createElement('div');
+      column.className = 'slot-reel-column';
+      const reelEl = document.createElement('div');
+      reelEl.className = 'slot-reel';
+      const cells = document.createDocumentFragment();
 
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < stripLen; i++) {
-      const div = document.createElement('div');
-      div.className = 'slot-cell';
-      div.textContent = String(MIN + ((start + i) % TOTAL));
-      if (i === landIndex) div.dataset.land = '1';
-      frag.appendChild(div);
+      for (let i = 0; i < cellCount; i++) {
+        const digit = winner != null && i === landIndex
+          ? winnerDigits[col]
+          : String(Math.floor(Math.random() * 10));
+        const cell = document.createElement('div');
+        cell.className = 'slot-cell';
+        cell.textContent = digit;
+        if (i === landIndex) cell.dataset.land = '1';
+        cells.appendChild(cell);
+      }
+
+      reelEl.appendChild(cells);
+      column.appendChild(reelEl);
+      columns.appendChild(column);
     }
-    reel.appendChild(frag);
+
+    reelsEl.style.gridTemplateColumns = 'repeat(' + digitCount + ', minmax(0, 1fr))';
+    reelsEl.appendChild(columns);
     return landIndex;
   }
 
-  function cellHeight() {
-    const c = document.querySelector('.slot-cell');
-    return c ? c.offsetHeight : 120;
+  function cellHeight(reelEl) {
+    const cell = reelEl.firstElementChild;
+    return cell ? cell.offsetHeight : 120;
+  }
+
+  function resetReels() {
+    reelsEl.querySelectorAll('.slot-reel').forEach(function (reelEl) {
+      reelEl.style.transform = 'translate3d(0, -' + cellHeight(reelEl) + 'px, 0)';
+    });
   }
 
   function spin() {
@@ -204,41 +226,50 @@ $max_number    = $min_number + $total_numbers - 1;
     el('numLights').classList.add('lights-on');
 
     const winner = MIN + Math.floor(Math.random() * TOTAL);
-    const slot = buildReel(winner);
-    reel.style.transform = 'translateY(0)';
-    void reel.offsetHeight;
+    const landIndex = buildReels(winner);
+    const reels = Array.from(reelsEl.querySelectorAll('.slot-reel'));
+    reels.forEach(function (reelEl) { reelEl.style.transform = 'translate3d(0, 0, 0)'; });
+    void reelsEl.offsetHeight;
 
-    const ch = cellHeight();
-    const target = -(slot - 1) * ch;
+    const reelTargets = reels.map(function (reelEl) {
+      return { reel: reelEl, target: -(landIndex - 1) * cellHeight(reelEl) };
+    });
     const start = performance.now();
 
     function frame(now) {
-      const t = Math.min((now - start) / SPIN_MS, 1);
-      let eased, extra = 0;
-      if (t < FAST_PHASE) {
-        eased = (t / FAST_PHASE) * 0.90;
-      } else {
-        const u = (t - FAST_PHASE) / (1 - FAST_PHASE);
-        eased = 0.90 + (1 - Math.pow(1 - u, 2)) * 0.10;
-      }
+      const elapsed = now - start;
+      const lastReelDoneAt = SPIN_MS + REEL_STOP_DELAY * (reelTargets.length - 1) + BOUNCE_MS;
 
-      const tb = (now - start - SPIN_MS) / BOUNCE_MS;
-      if (tb >= 0) {
-        extra = -OVERSHOOT_PX * Math.exp(-4.5 * tb) * Math.cos(10 * tb);
-      }
+      reelTargets.forEach(function (item, index) {
+        const reelEl = item.reel;
+        const target = item.target;
+        const reelElapsed = elapsed - REEL_STOP_DELAY * index;
+        const t = Math.max(0, Math.min(reelElapsed / SPIN_MS, 1));
+        let eased;
+        if (t < FAST_PHASE) {
+          eased = (t / FAST_PHASE) * 0.90;
+        } else {
+          const u = (t - FAST_PHASE) / (1 - FAST_PHASE);
+          eased = 0.90 + (1 - Math.pow(1 - u, 2)) * 0.10;
+        }
 
-      reel.style.transform = 'translateY(' + (target * eased + extra) + 'px)';
-      reel.classList.toggle('fast', t < FAST_PHASE);
+        const bounceProgress = (reelElapsed - SPIN_MS) / BOUNCE_MS;
+        const extra = bounceProgress >= 0 && bounceProgress <= 1
+          ? -OVERSHOOT_PX * Math.exp(-4.5 * bounceProgress) * Math.cos(10 * bounceProgress)
+          : 0;
 
-      if (tb < 0 || t < 1 || (now - start) < SPIN_MS + BOUNCE_MS) {
+        reelEl.style.transform = 'translate3d(0, ' + (target * eased + extra) + 'px, 0)';
+        reelEl.classList.toggle('fast', reelElapsed >= 0 && reelElapsed < SPIN_MS * FAST_PHASE);
+      });
+
+      if (elapsed < lastReelDoneAt) {
         requestAnimationFrame(frame);
       } else {
         spinning = false;
         spinBtn.disabled = false;
         spinBtn.classList.remove('spinning');
-        reel.classList.remove('fast');
-        const landed = reel.querySelector('[data-land]');
-        if (landed) landed.classList.add('is-winner');
+        reels.forEach(function (reelEl) { reelEl.classList.remove('fast'); });
+        reelsEl.querySelectorAll('[data-land]').forEach(function (cell) { cell.classList.add('is-winner'); });
         showCountdown(winner);
       }
     }
@@ -277,7 +308,7 @@ $max_number    = $min_number + $total_numbers - 1;
   }
 
   function showWinner(num) {
-    document.getElementById('numWinnerValue').textContent = String(num).padStart(String(TOTAL - 1).length, '0');
+    document.getElementById('numWinnerValue').textContent = String(num).padStart(digitCount, '0');
     document.getElementById('numWinnerSub').textContent = 'Ticket # ' + num + ' of ' + MAX;
     document.getElementById('numWinnerModal').classList.add('show');
     if (typeof startConfetti === 'function') startConfetti();
@@ -296,7 +327,8 @@ $max_number    = $min_number + $total_numbers - 1;
   });
 
   buildLights();
-  buildReel(null);
+  buildReels(null);
+  resetReels();
 })();
 </script>
 

@@ -1,12 +1,12 @@
 <?php
-// Handle Remove Participant (mark as removed)
+// Handle Remove Participant (delete from the list)
 if (isset($_POST['remove_participant'])) {
     $remove_id = intval($_POST['participant_id']);
-    $upd = $conn->prepare("UPDATE participants SET status = 'removed' WHERE id = ? AND event_id = ?");
-    $upd->bind_param("ii", $remove_id, $current_event_id);
-    $upd->execute();
-    $upd->close();
-    set_message('success', 'Participant has been removed from the draw list.');
+    $del = $conn->prepare("DELETE FROM participants WHERE id = ? AND event_id = ?");
+    $del->bind_param("ii", $remove_id, $current_event_id);
+    $del->execute();
+    $del->close();
+    set_message('success', 'Participant has been removed from the list.');
     header('Location: admin?page=upload');
     exit;
 }
@@ -578,7 +578,7 @@ if (isset($_SESSION['upload_errors'])) {
                 </td>
                 <td style="padding:8px; border:1px solid #ddd; text-align:center;">
                     <?php if ($row['status'] !== 'winner' && $row['status'] !== 'removed'): ?>
-                    <form method="POST" style="display:inline;" onsubmit="return confirm('Remove this participant from the draw list?');">
+                    <form method="POST" style="display:inline;">
                         <input type="hidden" name="participant_id" value="<?php echo $row['id']; ?>">
                         <button type="submit" name="remove_participant" style="background:#ef4444; color:#fff; border:none; padding:4px 12px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;">Remove</button>
                     </form>
@@ -661,6 +661,7 @@ if (isset($_SESSION['upload_errors'])) {
                 <a href="xlsx_template" class="btn btn-success" style="text-decoration:none; display:inline-flex; align-items:center;">&#11015; Download Excel Template</a>
                 <a href="csv_template" class="btn btn-secondary" style="text-decoration:none; display:inline-flex; align-items:center;">&#11015; Download CSV Template</a>
                 <button type="button" class="btn btn-secondary" onclick="window.print()" <?php echo $print_list->num_rows === 0 ? 'disabled' : ''; ?>>&#128424; Print Participant List</button>
+                <a href="export_participants" class="btn btn-dark" style="text-decoration:none; display:inline-flex; align-items:center;">&#11015; Export Participants as CSV</a>
                 <button type="button" id="showDeleteModalBtn" class="btn btn-secondary">Delete All Participants</button>
             </div>
         </div>

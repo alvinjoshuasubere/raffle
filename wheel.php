@@ -86,14 +86,14 @@ if (isset($_POST['confirm_winner'])) {
     exit;
 }
 
-// Handle Remove from List (tag status only, keep record)
+// Handle Remove from List (delete the participant)
 if (isset($_POST['remove_participant'])) {
     $participant_id = intval($_POST['participant_id']);
-    $stmt = $conn->prepare("UPDATE participants SET status = 'removed' WHERE id = ? AND event_id = ?");
+    $stmt = $conn->prepare("DELETE FROM participants WHERE id = ? AND event_id = ?");
     $stmt->bind_param("ii", $participant_id, $current_event_id);
 
     if ($stmt->execute()) {
-        echo json_encode(['success' => true, 'message' => 'Participant removed from the draw list. Record kept.']);
+        echo json_encode(['success' => true, 'message' => 'Participant removed from the list.']);
     } else {
         echo json_encode(['success' => false, 'message' => 'Failed to remove participant.']);
     }
@@ -570,8 +570,6 @@ document.getElementById('confirm_btn').addEventListener('click', function() {
 });
 
 function removeFromList(winner) {
-    if (!confirm('Remove this participant from the draw list?\n\nThe record will be kept, but they can no longer be drawn.')) return;
-
     const formData = new FormData();
     formData.append('remove_participant', '1');
     formData.append('participant_id', winner.participant_id);

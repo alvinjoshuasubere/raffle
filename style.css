@@ -312,6 +312,19 @@ select:focus {
   background: #c82333;
 }
 
+.btn-dark {
+  background: linear-gradient(135deg, #1f2937, #111827);
+  color: white;
+  box-shadow: 0 4px 15px rgba(17, 24, 39, 0.3);
+  transition: all 0.3s ease;
+}
+
+.btn-dark:hover {
+  background: linear-gradient(135deg, #111827, #000000);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(17, 24, 39, 0.4);
+}
+
 .btn-secondary {
   background: linear-gradient(135deg, #7f8c8d, #707b7c);
   color: white;

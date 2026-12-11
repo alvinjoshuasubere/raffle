@@ -7,7 +7,8 @@ if (!isset($current_event_id)) {
 // ---- Settings for this module ----
 if (isset($_POST['save_number_cfg'])) {
     $total_numbers = max(1, min(100000, intval($_POST['total_numbers'] ?? 100)));
-    $min_number    = max(0, min(999999, intval($_POST['min_number'] ?? 1)));
+    $min_number    = max(0, min(99999, intval($_POST['min_number'] ?? 1)));
+    $total_numbers = min($total_numbers, 100000 - $min_number);
     $spin_secs     = max(1, min(60, intval($_POST['spin_seconds'] ?? 3)));
     $delay_secs    = max(0, min(120, intval($_POST['modal_delay_seconds'] ?? 0)));
     set_setting($conn, 'num_total_numbers',      (string)$total_numbers);
@@ -20,7 +21,8 @@ if (isset($_POST['save_number_cfg'])) {
 }
 
 $total_numbers = max(1, min(100000, intval(get_setting($conn, 'num_total_numbers', '100'))));
-$min_number    = max(0, min(999999, intval(get_setting($conn, 'num_min_number', '1'))));
+$min_number    = max(0, min(99999, intval(get_setting($conn, 'num_min_number', '1'))));
+$total_numbers = min($total_numbers, 100000 - $min_number);
 $spin_secs     = max(1, min(60, intval(get_setting($conn, 'num_spin_seconds', '3'))));
 $delay_secs    = max(0, min(120, intval(get_setting($conn, 'num_modal_delay_seconds', '0'))));
 $max_number    = $min_number + $total_numbers - 1;
@@ -34,7 +36,7 @@ $max_number    = $min_number + $total_numbers - 1;
 
       <div class="slot-topper">
         <span class="star">&#9733;</span><span class="star">&#9733;</span><span class="star">&#9733;</span>
-        <span class="topper-text">LUCKY NUMBER</span>
+        <span class="topper-text">LUCKY DRAW</span>
         <span class="star">&#9733;</span><span class="star">&#9733;</span><span class="star">&#9733;</span>
       </div>
 
@@ -47,7 +49,12 @@ $max_number    = $min_number + $total_numbers - 1;
         </div>
       </div>
 
-      <div class="slot-plate">WINNING NUMBER</div>
+      <div class="slot-plate">FIVE DIGIT LUCKY DRAW</div>
+      <div class="spin-wrap">
+        <button type="button" id="numSpinBtn" class="btn-spin-big">
+          <span class="spin-text">DRAW NOW</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -70,13 +77,7 @@ $max_number    = $min_number + $total_numbers - 1;
           &middot; <strong><?php echo number_format($total_numbers); ?></strong> tickets
         </div>
 
-        <div class="spin-wrap">
-          <button type="button" id="numSpinBtn" class="btn-spin-big">
-            <span class="spin-icon-chip">&#127919;</span>
-            <span class="spin-text">SPIN</span>
-            <span class="spin-arrow">&rarr;</span>
-          </button>
-        </div>
+
 
         <form method="POST" class="slot-timing" id="numCfgForm">
           <input type="hidden" name="save_number_cfg" value="1">
@@ -87,7 +88,7 @@ $max_number    = $min_number + $total_numbers - 1;
                      value="<?php echo $total_numbers; ?>" required>
             </label>
             <label>Start At
-              <input type="number" name="min_number" min="0" max="999999" step="1"
+              <input type="number" name="min_number" min="0" max="99999" step="1"
                      value="<?php echo $min_number; ?>" required>
             </label>
           </div>
@@ -149,8 +150,8 @@ $max_number    = $min_number + $total_numbers - 1;
   const spinBtn = document.getElementById('numSpinBtn');
   let spinning = false;
 
-  // Always show at least 5 digit wheels; allow more if the configured range needs them.
-  const digitCount = Math.max(5, String(MAX).length);
+  // This edition has exactly five reels; configured numbers are kept within 00000–99999.
+  const digitCount = 5;
 
   function el(id) { return document.getElementById(id); }
 
@@ -371,4 +372,155 @@ $max_number    = $min_number + $total_numbers - 1;
     letter-spacing: 1px;
   }
   .num-ok:hover { filter: brightness(1.07); }
+</style>
+<style>
+
+/* Five-digit pink arcade raffle machine: Numbers page only. */
+body.num-active .container1 {
+  background: radial-gradient(ellipse at 25% 25%,#ffb2d3 0%,#f471a5 36%,#d43b7b 75%,#8c1b56 100%);
+}
+body.num-active .container1::before {
+  opacity:.12;
+}
+body.num-active .slot-hero {
+  z-index:2;
+  padding:clamp(12px,2vw,30px);
+}
+body.num-active #numMachine {
+  --cell-h:clamp(80px,10.5vw,116px);
+  width:min(680px,100%);
+  padding:clamp(18px,2.7vw,32px);
+  border:5px solid #ffb9d5;
+  border-radius:42px 42px 56px 56px;
+  background:linear-gradient(155deg,#ffe1ee 0%,#ff9fc6 14%,#fd6faa 48%,#e83883 79%,#bd1c62 100%);
+  box-shadow:0 27px 0 #9e1857,0 39px 60px #7b134883,inset 0 7px 8px #fff9,inset 0 -7px 14px #9d205f55;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  text-align:center;
+}
+body.num-active #numMachine::before {
+  inset:9px;
+  border:2px solid #ffe4a5;
+  border-radius:32px 32px 46px 46px;
+  box-shadow:inset 0 0 20px #fff7;
+}
+body.num-active #numMachine .slot-topper {
+  margin:0 0 20px;
+  gap:clamp(4px,.7vw,12px);
+}
+body.num-active #numMachine .topper-text {
+  color:#8c164b;
+  letter-spacing:.1em;
+  font-size:clamp(21px,3.1vw,36px);
+  text-shadow:0 2px #fff7;
+}
+body.num-active #numMachine .star {
+  color:#ffe765;
+  text-shadow:0 2px 4px #b32d65;
+}
+body.num-active #numMachine .slot-cabinet {
+  padding:clamp(10px,1.8vw,18px);
+  border:7px solid #c9226e;
+  border-radius:25px;
+  background:linear-gradient(160deg,#fa72a5,#d32671 75%,#8b1045);
+  box-shadow:inset 0 3px 9px #fff9,0 10px 18px #90094f66,0 0 0 3px #ffdb8c;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+body.num-active #numMachine .slot-window {
+  border-radius:17px;
+  border:5px solid #8e0c45;
+  background:#a51450;
+  box-shadow:inset 0 0 22px #6f083acc,0 3px 4px #fff7;
+}
+body.num-active #numMachine .slot-reels {
+  column-gap:clamp(3px,.8vw,10px);
+}
+body.num-active #numMachine .slot-reel-column {
+  border:2px solid #f7c0d3;
+  border-radius:10px;
+  background:linear-gradient(90deg,#ffc4db,#fff7f8 18%,#fff 75%,#ecb4c8);
+  box-shadow:inset 0 0 13px #a8327655,0 1px 6px #590e3655;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+body.num-active #numMachine .slot-cell {
+  margin:0 1px;
+  border:0;
+  border-bottom:1px solid #f4afc9;
+  border-radius:0;
+  background:linear-gradient(180deg,#f8ccd9,#fffafa 25%,#fff 65%,#ffcade);
+  box-shadow:none;
+  color:#dc145e;
+  font-size:clamp(29px,5vw,62px);
+  font-weight:900;
+  text-shadow:0 2px 1px #fff;
+}
+body.num-active #numMachine .slot-cell.is-winner {
+  background:linear-gradient(180deg,#fff1bc,#fff,#ffe5f1);
+  color:#b70a4d;
+}
+body.num-active #numMachine .slot-plate {
+  margin:22px auto 12px;
+  color:#fff9d0;
+  text-shadow:0 2px 4px #9d164d;
+  letter-spacing:.2em;
+  font-size:12px;
+}
+body.num-active #numMachine .spin-wrap {
+  width:min(440px,93%);
+  margin:12px auto 4px;
+  padding:6px;
+  border:5px solid #ffb61e;
+  border-radius:28px;
+  background:linear-gradient(#ffeeb0,#fa8e05);
+  box-shadow:0 9px 0 #aa2757,0 16px 22px #8c174f66,inset 0 2px 4px #fff9;
+  transition:transform .18s ease,box-shadow .18s ease;
+}
+body.num-active #numMachine .spin-wrap::before {display:none}
+body.num-active #numMachine .btn-spin-big {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  width:100%;
+  min-height:clamp(72px,11vh,105px);
+  margin:0;
+  padding:12px;
+  border:0;
+  border-radius:19px;
+  background:linear-gradient(180deg,#fff9ad 0%,#ffec35 36%,#ffcc00 71%,#ff9a00 100%);
+  color:#ab2451;
+  font-size:clamp(26px,4vw,45px);
+  font-weight:900;
+  letter-spacing:.03em;
+  text-shadow:0 2px #fff9;
+  box-shadow:inset 0 8px 9px #fff9,inset 0 -5px 7px #e78200;
+  cursor:pointer;
+}
+body.num-active #numMachine .btn-spin-big::after {display:none}
+body.num-active #numMachine .btn-spin-big:hover:not(:disabled) {filter:brightness(1.07)}
+body.num-active #numMachine .btn-spin-big:focus-visible {outline:4px solid #79114d;outline-offset:5px}
+body.num-active #numMachine .btn-spin-big:disabled {opacity:.72;cursor:wait}
+body.num-active #numMachine .spin-wrap:has(.btn-spin-big:active:not(:disabled)) {transform:translateY(5px);box-shadow:0 4px 0 #aa2757,0 10px 15px #8c174f66}
+body.num-active .draw-panel {background:#fff3f9f2;border-left:1px solid #f6bad4}
+body.num-active .draw-heading {color:#982552}
+body.num-active .num-current-range strong {color:#a01d56}
+body.num-active .slot-timing-save,.num-ok {background:linear-gradient(135deg,#f9a9cf,#e73f88)}
+@media(max-width:1100px) {
+  body.num-active .slot-hero {padding:22px 12px}
+  body.num-active #numMachine {width:min(620px,94vw)}
+}
+@media(max-width:640px) {
+  body.num-active #numMachine {--cell-h:72px;padding:14px 11px 19px;border-width:3px;border-radius:27px}
+  body.num-active #numMachine::before {inset:5px;border-radius:22px}
+  body.num-active #numMachine .slot-cabinet {padding:7px;border-width:4px;border-radius:15px}
+  body.num-active #numMachine .slot-window {border-width:3px;border-radius:10px}
+  body.num-active #numMachine .slot-reels {column-gap:3px}
+  body.num-active #numMachine .slot-reel-column {border-width:1px;border-radius:5px}
+  body.num-active #numMachine .slot-cell {font-size:30px}
+  body.num-active #numMachine .slot-topper {margin-bottom:12px}
+  body.num-active #numMachine .slot-plate {font-size:10px;letter-spacing:.1em;margin:13px 0}
+  body.num-active #numMachine .spin-wrap {border-width:3px;border-radius:19px}
+  body.num-active #numMachine .btn-spin-big {min-height:67px;border-radius:14px}
+}
 </style>
